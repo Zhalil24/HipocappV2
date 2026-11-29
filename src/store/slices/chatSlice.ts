@@ -254,60 +254,73 @@ export const fetchGroupMessages = createAsyncThunk<
 >(
     "chat/fetchGroupMessages",
     async (groupId, { rejectWithValue }) => {
-        const res = await baseService.get<any[]>(
-            `api/chat/GroupMessagesList?groupId=${groupId}`
-        );
-        if (!res?.isSuccess || !res?.data) {
+        const res = await baseService.get<any[]>("/api/chat/group-messages", { groupId, take: 50 });
+        if (!res?.isSuccess || !Array.isArray(res.data)) {
             return rejectWithValue(res?.message || "Grup mesajları alınamadı.");
         }
-        const items: GroupMessageModel[] = res.data.map(m => ({
-            ...m,
-            messageText: String(m.messageText ?? ""),
-            sentAt: typeof m.sentOn === "string"
-                ? m.sentOn
-                : new Date(m.sentOn ?? "").toISOString(),
-        }));
-        return { groupId, items };
+        return { groupId, items: res.data.map(normalizeGroupMessage) };
     }
 );
 
 
 
+const PAGE_SIZE = 50;
+
+const normalizePrivateMessage = (m: any): MessageModel => ({
+    id: m.id ?? m.Id ?? null,
+    fromUserId: (m.fromUserId ?? m.FromUserId ?? null) as number | null,
+    toUserId: (m.toUserId ?? m.ToUserId) as number,
+    messageText: String(m.messageText ?? m.MessageText ?? ""),
+    sentAt: typeof (m.sentAt ?? m.SentAt) === "string" ? (m.sentAt ?? m.SentAt) : new Date(m.sentAt ?? m.SentAt).toISOString(),
+    isRead: (m.isRead ?? m.IsRead ?? null) as boolean | null,
+    clientMessageId: m.clientMessageId ?? m.ClientMessageId ?? null,
+});
+
+/** The newest page of a conversation; older pages come with fetchOlderConversationMessages. */
 export const fetchConversationMessages = createAsyncThunk<
     MessageModel[],
     { fromUserId: number; toUserId: number },
     { rejectValue: string }
 >(
     "chat/fetchConversationMessages",
-    async ({ fromUserId, toUserId }, { rejectWithValue }) => {
-        const res = await baseService.get<MessageModel[] | string>(
-            "/api/chat/MessageList",
-            { fromUserId, toUserId }
-        );
-        const container: any = res ?? {};
-        const ok =
-            container.isSuccess === true ||
-            container.IsSuccess === true ||
-            container.resultType === 0 ||
-            typeof container.data !== "undefined" ||
-            typeof container.Data !== "undefined";
+    async ({ toUserId }, { rejectWithValue }) => {
+        const res = await baseService.get<any[]>("/api/chat/conversation", { otherUserId: toUserId, take: PAGE_SIZE });
+        if (!res?.isSuccess || !Array.isArray(res.data)) {
+            return rejectWithValue(res?.message || "Mesajlar alınamadı.");
+        }
+        return res.data.map(normalizePrivateMessage);
+    }
+);
 
-        const rawPayload = container.data ?? container.Data;
-        const arr = typeof rawPayload === "string" ? JSON.parse(rawPayload) : rawPayload;
-        const list: MessageModel[] = arr.map((m: any) => ({
-            id: m.Id ?? m.id ?? null,
-            fromUserId: (m.FromUserId ?? m.fromUserId ?? null) as number | null,
-            toUserId: (m.ToUserId ?? m.toUserId) as number,
-            messageText: m.MessageText ?? m.messageText ?? m.Text ?? "BOŞŞ",
-            sentAt:
-                typeof (m.SentAt ?? m.sentAt) === "string"
-                    ? (m.SentAt ?? m.sentAt)
-                    : new Date(m.SentAt ?? m.sentAt).toISOString(),
-            isRead: (m.IsRead ?? m.isRead ?? null) as boolean | null,
-            clientMessageId: m.ClientMessageId ?? m.clientMessageId ?? null,
-        }));
-        list.sort((a, b) => new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime());
-        return list;
+export const fetchOlderConversationMessages = createAsyncThunk<
+    MessageModel[],
+    { toUserId: number },
+    ThunkConfig
+>(
+    "chat/fetchOlderConversationMessages",
+    async ({ toUserId }, { getState, rejectWithValue }) => {
+        const list = (getState() as { chat: InitialChatModel }).chat.messagesByUser[toUserId] ?? [];
+        const ids = list.map(m => Number(m.id)).filter(id => id > 0);
+        if (ids.length === 0) return [];
+        const res = await baseService.get<any[]>("/api/chat/conversation", { otherUserId: toUserId, beforeId: Math.min(...ids), take: PAGE_SIZE });
+        if (!res?.isSuccess || !Array.isArray(res.data)) return rejectWithValue("Eski mesajlar alınamadı.");
+        return res.data.map(normalizePrivateMessage);
+    }
+);
+
+export const fetchOlderGroupMessages = createAsyncThunk<
+    GroupMessageModel[],
+    { groupId: number },
+    ThunkConfig
+>(
+    "chat/fetchOlderGroupMessages",
+    async ({ groupId }, { getState, rejectWithValue }) => {
+        const list = (getState() as { chat: InitialChatModel }).chat.messageByGroup[groupId] ?? [];
+        const ids = list.map(m => Number(m.id)).filter(id => id > 0);
+        if (ids.length === 0) return [];
+        const res = await baseService.get<any[]>("/api/chat/group-messages", { groupId, beforeId: Math.min(...ids), take: PAGE_SIZE });
+        if (!res?.isSuccess || !Array.isArray(res.data)) return rejectWithValue("Eski mesajlar alınamadı.");
+        return res.data.map(normalizeGroupMessage);
     }
 );
 
@@ -761,6 +774,7 @@ const chatSlice = createSlice({
                 const unsent = (state.messagesByUser[peerId] ?? []).filter(m =>
                     (m.pending || m.failed) && !action.payload.some(p => p.clientMessageId && p.clientMessageId === m.clientMessageId));
                 state.messagesByUser[peerId] = [...action.payload, ...unsent];
+                state.hasOlderByUser[peerId] = action.payload.length === PAGE_SIZE;
             })
 
             .addCase(fetchLastMessages.pending, (state) => {
@@ -818,6 +832,21 @@ const chatSlice = createSlice({
                 const unsent = (state.messageByGroup[groupId] ?? []).filter(m =>
                     (m.pending || m.failed) && !items.some(i => i.clientMessageId && i.clientMessageId === m.clientMessageId));
                 state.messageByGroup[groupId] = [...items, ...unsent];
+                state.hasOlderByGroup[groupId] = items.length === 50;
+            })
+            .addCase(fetchOlderConversationMessages.fulfilled, (state, action) => {
+                const peerId = Number(action.meta.arg.toUserId);
+                const current = state.messagesByUser[peerId] ?? [];
+                const known = new Set(current.map(m => m.id));
+                state.messagesByUser[peerId] = [...action.payload.filter(m => !known.has(m.id)), ...current];
+                state.hasOlderByUser[peerId] = action.payload.length === PAGE_SIZE;
+            })
+            .addCase(fetchOlderGroupMessages.fulfilled, (state, action) => {
+                const groupId = Number(action.meta.arg.groupId);
+                const current = state.messageByGroup[groupId] ?? [];
+                const known = new Set(current.map(m => m.id));
+                state.messageByGroup[groupId] = [...action.payload.filter(m => !known.has(m.id)), ...current];
+                state.hasOlderByGroup[groupId] = action.payload.length === PAGE_SIZE;
             })
             .addCase(fetchGroupUnreadCounts.fulfilled, (state, action) => {
                 state.groupUnreadCounts = action.payload;

@@ -28,6 +28,9 @@ export interface InitialChatModel {
   groupUnreadCounts: Record<number, number>;
   /** UTC time of the last successful sync, sent as "since" after a reconnect. */
   lastSyncAt: string | null;
+  /** True when the server has older messages than the ones loaded. */
+  hasOlderByUser: Record<number, boolean>;
+  hasOlderByGroup: Record<number, boolean>;
 }
 
 export const chatModelInitialState: InitialChatModel = {
@@ -54,4 +57,6 @@ export const chatModelInitialState: InitialChatModel = {
   typingByGroup: {},
   groupUnreadCounts: {},
   lastSyncAt: null,
+  hasOlderByUser: {},
+  hasOlderByGroup: {},
 };

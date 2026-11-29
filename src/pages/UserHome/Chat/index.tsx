@@ -2,7 +2,7 @@ import { ChatListItem } from "@/components/ChatListItem";
 import ChatWindow from "@/components/ChatWindow";
 import LoadingWidget from "@/components/Loading/loadingWidget";
 import { UserDataModel } from "@/core/models/user/userDataModel";
-import { addMembersToGroup, clearUnreadForUser, deleteGroup, deleteMemberFromGroup, fetchConversationMessages, fetchGroupUnreadCounts, markConversationRead, markGroupRead, notifyTyping, fetchGroupMembers, fetchGroupMessages, fetchGroups, fetchLastMessages, fetchUnreadCounts, fetchUsers, getOnlineUsers, joinGroup, markMessagesAsRead, markPartnerMsgsReadLocal, removeGroupLocal, sendGroupMessage, sendPrivateMessage, startConnection, updateGroup } from "@/store/slices/chatSlice";
+import { addMembersToGroup, clearUnreadForUser, deleteGroup, deleteMemberFromGroup, fetchConversationMessages, fetchOlderConversationMessages, fetchOlderGroupMessages, fetchGroupUnreadCounts, markConversationRead, markGroupRead, notifyTyping, fetchGroupMembers, fetchGroupMessages, fetchGroups, fetchLastMessages, fetchUnreadCounts, fetchUsers, getOnlineUsers, joinGroup, markMessagesAsRead, markPartnerMsgsReadLocal, removeGroupLocal, sendGroupMessage, sendPrivateMessage, startConnection, updateGroup } from "@/store/slices/chatSlice";
 import { AppDispatch, RootState } from "@/store/store";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -766,6 +766,8 @@ const ChatPage: React.FC = () => {
                                             onRetry={handleGroupRetry}
                                             onTyping={() => notifyTyping({ groupId: activeGroupId })}
                                             typingNames={groupTypingNames}
+                                            hasOlder={!!chatState.hasOlderByGroup[activeGroupId]}
+                                            onLoadOlder={() => dispatch(fetchOlderGroupMessages({ groupId: activeGroupId }))}
                                         />
                                     ) : (
                                         <EmptyState />
@@ -780,6 +782,8 @@ const ChatPage: React.FC = () => {
                                         onRetry={handleRetry}
                                         onTyping={() => notifyTyping({ toUserId: activeId })}
                                         peerTyping={peerTyping}
+                                        hasOlder={!!chatState.hasOlderByUser[activeId]}
+                                        onLoadOlder={() => dispatch(fetchOlderConversationMessages({ toUserId: activeId }))}
                                     />
                                 ) : (
                                     <EmptyState />

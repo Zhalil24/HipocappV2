@@ -16,6 +16,9 @@ type Props = {
     onTyping?: () => void;
     /** The other user is typing right now. */
     peerTyping?: boolean;
+    /** Older messages exist on the server. */
+    hasOlder?: boolean;
+    onLoadOlder?: () => Promise<unknown> | void;
 };
 
 
@@ -27,6 +30,8 @@ const ChatWindow: React.FC<Props> = ({
     onRetry,
     onTyping,
     peerTyping = false,
+    hasOlder = false,
+    onLoadOlder,
     backgroundUrl = "https://images.unsplash.com/photo-1532153975070-2e9ab71f1b14?q=80&w=2400&auto=format&fit=crop", // yıldızlı bir görsel
 }) => {
     const [text, setText] = useState("");
@@ -46,10 +51,29 @@ const ChatWindow: React.FC<Props> = ({
         [messages]
     );
 
+    // Scroll down for a new last message, not when older messages are added on top.
+    const last = sorted[sorted.length - 1];
+    const lastKey = last ? (last.clientMessageId ?? String(last.id)) : "";
     useEffect(() => {
-        // her yeni mesajda aşağıya kaydır
         scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-    }, [sorted.length, peerTyping]);
+    }, [lastKey, peerTyping]);
+
+    const [loadingOlder, setLoadingOlder] = useState(false);
+    const loadOlder = async () => {
+        const el = scrollRef.current;
+        if (!el || !onLoadOlder || loadingOlder) return;
+        const fromBottom = el.scrollHeight - el.scrollTop;
+        setLoadingOlder(true);
+        try {
+            await onLoadOlder();
+        } finally {
+            setLoadingOlder(false);
+            // Keep the message the user was looking at in place.
+            requestAnimationFrame(() => {
+                if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight - fromBottom;
+            });
+        }
+    };
 
     const handleSend = async () => {
         const val = text.trim();
@@ -85,6 +109,18 @@ const ChatWindow: React.FC<Props> = ({
                 ref={scrollRef}
                 className="relative h-[calc(80vh-56px-72px)] overflow-y-auto p-4 space-y-3"
             >
+                {hasOlder && (
+                    <div className="flex justify-center">
+                        <button
+                            type="button"
+                            onClick={loadOlder}
+                            disabled={loadingOlder}
+                            className="rounded-full bg-white/80 px-4 py-1 text-xs font-semibold text-gray-700 shadow transition hover:bg-white disabled:opacity-60"
+                        >
+                            {loadingOlder ? "Yükleniyor…" : "Daha eski mesajlar"}
+                        </button>
+                    </div>
+                )}
                 {sorted.map((m, idx) => {
                     const mine = m.fromUserId === currentUserId;
                     const key = m.clientMessageId ?? m.id ?? `${m.fromUserId}-${m.toUserId}-${idx}-${toMs(m.sentAt)}`;

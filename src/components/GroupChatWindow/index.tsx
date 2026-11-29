@@ -16,6 +16,8 @@ type Props = {
   onTyping?: () => void;
   /** Names of members typing right now. */
   typingNames?: string[];
+  hasOlder?: boolean;
+  onLoadOlder?: () => Promise<unknown> | void;
 };
 
 const PALETTE = [
@@ -51,6 +53,8 @@ const GroupChatWindow: React.FC<Props> = ({
   onRetry,
   onTyping,
   typingNames = [],
+  hasOlder = false,
+  onLoadOlder,
   backgroundUrl = "https://images.unsplash.com/photo-1532153975070-2e9ab71f1b14?q=80&w=2400&auto=format&fit=crop",
 }) => {
   const [text, setText] = useState("");
@@ -89,10 +93,28 @@ const GroupChatWindow: React.FC<Props> = ({
     return () => cancelAnimationFrame(id);
   }, [groupId]);
 
-  // Yeni mesaj geldikçe → en alta
+  // Scroll down for a new last message, not when older messages are added on top.
+  const last = visible[visible.length - 1];
+  const lastKey = last ? (last.clientMessageId ?? String(last.id ?? last.sentAt)) : "";
   useEffect(() => {
     scrollToBottom("smooth");
-  }, [visible.length]);
+  }, [lastKey]);
+
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const loadOlder = async () => {
+    const el = scrollRef.current;
+    if (!el || !onLoadOlder || loadingOlder) return;
+    const fromBottom = el.scrollHeight - el.scrollTop;
+    setLoadingOlder(true);
+    try {
+      await onLoadOlder();
+    } finally {
+      setLoadingOlder(false);
+      requestAnimationFrame(() => {
+        if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight - fromBottom;
+      });
+    }
+  };
 
   const handleSend = async () => {
     const val = text.trim();
@@ -133,6 +155,18 @@ const GroupChatWindow: React.FC<Props> = ({
         ref={scrollRef}
         className="relative h-[calc(80vh-56px-72px)] overflow-y-auto p-4 space-y-3"
       >
+        {hasOlder && (
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={loadOlder}
+              disabled={loadingOlder}
+              className="rounded-full bg-white/80 px-4 py-1 text-xs font-semibold text-gray-700 shadow transition hover:bg-white disabled:opacity-60"
+            >
+              {loadingOlder ? "Yükleniyor…" : "Daha eski mesajlar"}
+            </button>
+          </div>
+        )}
         {visible.map((m, idx) => {
           const mine = m.fromUserId === currentUserId;
           // Keys must be unique per message, otherwise React mixes up bubbles.
