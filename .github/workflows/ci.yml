@@ -22,3 +22,10 @@ jobs:
         run: npm run build
         env:
           VITE_API_URL: https://api.example.invalid
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build image
+        run: docker build --build-arg VITE_API_URL=https://example.invalid -t hipocapp-web .
