@@ -9,8 +9,9 @@ import {
   Handshake,
   Group,
   UserPlus,
-  FileText, Clipboard 
+  FileText, Clipboard, Flag
 } from "lucide-react";
+import { Permissions } from "@/core/services/permissions";
 import { Endpoints } from "../enums/Endpoints";
 import { AdminMenuType } from "../enums/AminMenuType";
 
@@ -32,6 +33,8 @@ export type Item = {
   icon?: IconType;
   type?: AdminMenuType;
   operation?: string;
+  /** The menu entry is shown only to users with this permission. */
+  permission?: string;
   children?: {
     label: string;
     endpoints: EndpointConfig[];
@@ -44,6 +47,7 @@ export class AdminMenuConstants {
       label: "Kullanıcılar",
       icon: Users,
       type: AdminMenuType.Users,
+      permission: Permissions.UsersManage,
       children: [
         {
           label: "Kullanıcı İşlemleri",
@@ -67,6 +71,7 @@ export class AdminMenuConstants {
       label: "Yorumlar",
       icon: FileText,
       type: AdminMenuType.Entries,
+      permission: Permissions.ContentModerate,
       children: [
         {
           label: "Yorumlar İşlemleri",
@@ -80,6 +85,7 @@ export class AdminMenuConstants {
       label: "Modüller",
       icon: LayoutGrid,
       type: AdminMenuType.Modules,
+      permission: Permissions.RolesManage,
       children: [
         {
           label: "Modül İşlemleri",
@@ -96,6 +102,7 @@ export class AdminMenuConstants {
       label: "Roller",
       icon: ShieldCheck,
       type: AdminMenuType.Roles,
+      permission: Permissions.RolesManage,
       children: [
         {
           label: "Rol İşlemleri",
@@ -109,6 +116,7 @@ export class AdminMenuConstants {
       label: "Eğitimler",
       icon: GraduationCap,
       type: AdminMenuType.Trainings,
+      permission: Permissions.DrawsManage,
       children: [
         {
           label: "Eğitim İşlemleri",
@@ -125,6 +133,7 @@ export class AdminMenuConstants {
       label: "İlanlar",
       icon: Megaphone,
       type: AdminMenuType.Jobs,
+      permission: Permissions.JobsManage,
       children: [
         {
           label: "İlan İşlemleri",
@@ -141,6 +150,7 @@ export class AdminMenuConstants {
       label: "Market",
       icon: ShoppingCart,
       type: AdminMenuType.Market,
+      permission: Permissions.CampaignsManage,
       children: [
         {
           label: "Market İşlemleri",
@@ -157,6 +167,7 @@ export class AdminMenuConstants {
       label: "Partnerler",
       icon: Handshake,
       type: AdminMenuType.Partners,
+      permission: Permissions.ThesisManage,
       children: [
         {
           label: "Partner İşlemleri",
@@ -173,6 +184,7 @@ export class AdminMenuConstants {
       label: "Gruplar",
       icon: UserPlus,
       type: AdminMenuType.Groups,
+      permission: Permissions.ChatGroupsManage,
       children: [
         {
           label: "Grup İşlemleri",
@@ -180,6 +192,20 @@ export class AdminMenuConstants {
             { operation: "list", endpoint: Endpoints.GetGroupsMemberRequest, hasPage: true, label: "Onay Bekleyen Kullanıcı Listesi" },
             { operation: "list2", endpoint: Endpoints.GetGroupsApprovedMemberRequest, hasPage: true, label: "Onaylanmış Kullanıcılar" },
             { operation: "create", endpoint: Endpoints.CreateGroup, hasPage: true, label: "Gruplar" },
+          ],
+        },
+      ],
+    },
+    {
+      label: "Şikâyetler",
+      icon: Flag,
+      type: AdminMenuType.Reports,
+      permission: Permissions.ReportsManage,
+      children: [
+        {
+          label: "Şikâyet İşlemleri",
+          endpoints: [
+            { operation: "list", endpoint: Endpoints.GetReports, hasPage: true, label: "Açık Şikâyetler" },
           ],
         },
       ],

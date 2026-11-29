@@ -30,4 +30,5 @@ export enum Endpoints {
     sendToGroupRequest = "api/chat/SendToRequestGroup",
     CreateGroup = "api/chat/CreateGroup",
     GetGroups = "api/chat/GetAllGroups",
+    GetReports = "api/moderation/reports",
 }

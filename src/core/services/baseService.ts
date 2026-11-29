@@ -2,10 +2,11 @@ import axios, {
   AxiosInstance,
   AxiosRequestConfig,
   AxiosResponse,
+  InternalAxiosRequestConfig,
 } from 'axios';
 import { BaseResponseModel } from '../models/base/baseResponseModel';
-import { UserDataModel } from '../models/user/userDataModel';
 import { API_BASE_URL, getAccessToken } from './apiConfig';
+import { clearSession, getFreshAccessToken, refreshSession } from './authSession';
 
 
 export class BaseService {
@@ -25,8 +26,8 @@ export class BaseService {
 
   private setupInterceptors() {
     this.axiosInstance.interceptors.request.use(
-      (config) => {
-        const token = getAccessToken();
+      async (config) => {
+        const token = await getFreshAccessToken();
         if (token) {
           config.headers.Authorization = `Bearer ${token}`;
         }
@@ -37,10 +38,16 @@ export class BaseService {
 
     this.axiosInstance.interceptors.response.use(
       (response) => response,
-      (error) => {
-        if (error.response?.status === 401 && getAccessToken()) {
-          // The token expired or the account was disabled.
-          localStorage.removeItem('user');
+      async (error) => {
+        const original = error.config as (InternalAxiosRequestConfig & { _retried?: boolean }) | undefined;
+        if (error.response?.status === 401 && original && !original._retried && getAccessToken()) {
+          // The access token expired early or was revoked: try once with a new one.
+          original._retried = true;
+          if (await refreshSession()) {
+            original.headers.Authorization = `Bearer ${getAccessToken()}`;
+            return this.axiosInstance(original);
+          }
+          clearSession();
           window.location.assign('/login');
         }
         return Promise.reject(error);
@@ -84,6 +91,7 @@ export class BaseService {
         isSuccess: false,
         data: null,
         message: error.response?.data?.message || 'Daha sonra tekrar deneyiniz.',
+        code: error.response?.data?.code,
         error: ''
       };
     }

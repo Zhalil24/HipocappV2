@@ -1,4 +1,3 @@
-import hubService from "@/core/hubService/hubService";
 import { BaseResponseModel, LastEntryModel, UserLoginModel, userLoginModelState } from "@/core/models";
 import { GroupModel } from "@/core/models/chatMessage/messageModel";
 import { ContentModel } from "@/core/models/content/contentModel";
@@ -342,8 +341,6 @@ export const createGroup = createAsyncThunk<
     "chat/createGroup",
     async (data) => {
         const url = `${Endpoints.CreateGroup}`;
-        await hubService.startConnection();
-        await hubService.invoke("CreateGroup", data.groupName);
         const response = await baseService.post<GroupModel, GroupModel>(url, data);
         return response;
     }

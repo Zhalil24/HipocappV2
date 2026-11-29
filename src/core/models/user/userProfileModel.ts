@@ -8,7 +8,7 @@ export interface ProfileState {
   status: 'idle' | 'loading' | 'succeeded' | 'failed';
   error: string | null;
   message: string | null;
-  activeComponent: 'profile' | 'edit' | 'password' | 'entries';
+  activeComponent: 'profile' | 'edit' | 'password' | 'entries' | 'settings';
 }
 
 export const InitialStateProfileState : ProfileState = {

@@ -10,6 +10,12 @@ type Props = {
     onSend: (text: string) => void | Promise<void>;
     backgroundUrl?: string;
     peer?: { id: number; username: string; };
+    /** Sends a failed message again with the same client id (never duplicated). */
+    onRetry?: (message: MessageModel) => void;
+    /** Called while the user types; the parent throttles the signal. */
+    onTyping?: () => void;
+    /** The other user is typing right now. */
+    peerTyping?: boolean;
 };
 
 
@@ -18,6 +24,9 @@ const ChatWindow: React.FC<Props> = ({
     messages,
     onSend,
     peer,
+    onRetry,
+    onTyping,
+    peerTyping = false,
     backgroundUrl = "https://images.unsplash.com/photo-1532153975070-2e9ab71f1b14?q=80&w=2400&auto=format&fit=crop", // yıldızlı bir görsel
 }) => {
     const [text, setText] = useState("");
@@ -40,15 +49,16 @@ const ChatWindow: React.FC<Props> = ({
     useEffect(() => {
         // her yeni mesajda aşağıya kaydır
         scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-    }, [sorted.length]);
+    }, [sorted.length, peerTyping]);
 
     const handleSend = async () => {
         const val = text.trim();
         if (!val || sending) return;
         try {
             setSending(true);
-            await onSend(val);
+            // The message appears at once (optimistic); the box is free for the next one.
             setText("");
+            await onSend(val);
         } finally {
             setSending(false);
         }
@@ -77,18 +87,34 @@ const ChatWindow: React.FC<Props> = ({
             >
                 {sorted.map((m, idx) => {
                     const mine = m.fromUserId === currentUserId;
-                    const key = m.id ?? `${m.fromUserId}-${m.toUserId}-${idx}-${toMs(m.sentAt)}`;
+                    const key = m.clientMessageId ?? m.id ?? `${m.fromUserId}-${m.toUserId}-${idx}-${toMs(m.sentAt)}`;
 
                     if (mine) {
                         // SAĞ: kendi mesajın
                         return (
-                            <div key={key} className="w-full flex justify-end">
-                                <div className="max-w-[70%] bg-yellow-300/90 text-gray-900 rounded-2xl rounded-tr-none p-3 shadow-md">
-                                    <div className="text-right text-sm font-medium mb-1 whitespace-pre-wrap">
+                            <div key={key} className="w-full flex justify-end animate-in fade-in slide-in-from-bottom-1 duration-200">
+                                <div className={`max-w-[70%] text-gray-900 rounded-2xl rounded-tr-none p-3 shadow-md transition-opacity ${m.failed ? "bg-red-100/95 ring-1 ring-red-300" : "bg-yellow-300/90"} ${m.pending ? "opacity-70" : ""}`}>
+                                    <div className="text-right text-sm font-medium mb-1 whitespace-pre-wrap break-words">
                                         {m.messageText}
                                     </div>
-                                    <div className="text-[11px] text-gray-700 text-right">
+                                    <div className="flex items-center justify-end gap-1 text-[11px] text-gray-700">
                                         {formatTime(m.sentAt)}
+                                        {m.failed ? (
+                                            <button
+                                                type="button"
+                                                onClick={() => onRetry?.(m)}
+                                                className="ml-1 font-semibold text-red-600 hover:underline"
+                                                title="Tekrar gönder"
+                                            >
+                                                ⟳ Tekrar dene
+                                            </button>
+                                        ) : m.pending ? (
+                                            <span title="Gönderiliyor" className="inline-block h-3 w-3 rounded-full border-2 border-gray-500 border-t-transparent animate-spin" />
+                                        ) : (
+                                            <span title={m.isRead ? "Okundu" : "İletildi"} className={m.isRead ? "text-sky-600 font-bold" : "text-gray-500"}>
+                                                {m.isRead ? "✓✓" : "✓"}
+                                            </span>
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -97,7 +123,7 @@ const ChatWindow: React.FC<Props> = ({
 
                     // SOL: karşı taraf (isim dışarıdan peer.name)
                     return (
-                        <div key={key} className="w-full flex items-start gap-2">
+                        <div key={key} className="w-full flex items-start gap-2 animate-in fade-in slide-in-from-bottom-1 duration-200">
                             {/* Opsiyonel avatar */}
                             {/* <img
                 src={peer?.photoUrl ? mediaUrl(peer.photoUrl) : logo}
@@ -111,12 +137,22 @@ const ChatWindow: React.FC<Props> = ({
                                         {peer.username}
                                     </div>
                                 )}
-                                <div className="text-sm mb-1 whitespace-pre-wrap">{m.messageText}</div>
+                                <div className="text-sm mb-1 whitespace-pre-wrap break-words">{m.messageText}</div>
                                 <div className="text-[11px] text-gray-600">{formatTime(m.sentAt)}</div>
                             </div>
                         </div>
                     );
                 })}
+                {peerTyping && (
+                    <div className="flex items-center gap-2 animate-in fade-in duration-200">
+                        <div className="flex items-center gap-1 rounded-2xl rounded-tl-none bg-gray-100/90 px-3 py-2 shadow-md">
+                            <span className="h-2 w-2 rounded-full bg-gray-500 animate-bounce [animation-delay:-0.3s]" />
+                            <span className="h-2 w-2 rounded-full bg-gray-500 animate-bounce [animation-delay:-0.15s]" />
+                            <span className="h-2 w-2 rounded-full bg-gray-500 animate-bounce" />
+                        </div>
+                        <span className="text-xs text-white/90">{peer?.username} yazıyor…</span>
+                    </div>
+                )}
             </div>
 
             {/* giriş alanı */}
@@ -126,13 +162,16 @@ const ChatWindow: React.FC<Props> = ({
                         className="flex-1 px-3 py-3 outline-none text-gray-800 placeholder:text-gray-400 bg-transparent"
                         placeholder="Mesajınızı yazınız..."
                         value={text}
-                        onChange={(e) => setText(e.target.value)}
+                        onChange={(e) => {
+                            setText(e.target.value);
+                            if (e.target.value) onTyping?.();
+                        }}
                         onKeyDown={onKeyDown}
                     />
                     <button
                         onClick={handleSend}
                         disabled={sending || !text.trim()}
-                        className="px-3 py-2 rounded-md bg-yellow-300 disabled:opacity-60 hover:bg-yellow-400 transition"
+                        className="px-3 py-2 rounded-md bg-yellow-300 disabled:opacity-60 hover:bg-yellow-400 active:scale-95 transition"
                         title="Gönder"
                     >
                         ►

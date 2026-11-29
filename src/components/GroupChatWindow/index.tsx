@@ -12,6 +12,10 @@ type Props = {
   onSend: (text: string) => void | Promise<void>;
   backgroundUrl?: string;
   peers?: Peer[];
+  onRetry?: (message: GroupMessageModel) => void;
+  onTyping?: () => void;
+  /** Names of members typing right now. */
+  typingNames?: string[];
 };
 
 const PALETTE = [
@@ -44,6 +48,9 @@ const GroupChatWindow: React.FC<Props> = ({
   messages,
   onSend,
   peers,
+  onRetry,
+  onTyping,
+  typingNames = [],
   backgroundUrl = "https://images.unsplash.com/photo-1532153975070-2e9ab71f1b14?q=80&w=2400&auto=format&fit=crop",
 }) => {
   const [text, setText] = useState("");
@@ -92,8 +99,8 @@ const GroupChatWindow: React.FC<Props> = ({
     if (!val || sending) return;
     try {
       setSending(true);
-      await onSend(val);
       setText("");
+      await onSend(val);
       scrollToBottom("smooth"); // gönderince de en alta
     } finally {
       setSending(false);
@@ -128,20 +135,27 @@ const GroupChatWindow: React.FC<Props> = ({
       >
         {visible.map((m, idx) => {
           const mine = m.fromUserId === currentUserId;
-          const key = m.groupId ? `msg-${m.groupId}` : `${m.groupId}-${m.fromUserId}-${m.sentAt}-${idx}`;
+          // Keys must be unique per message, otherwise React mixes up bubbles.
+          const key = m.clientMessageId ?? (m.id != null ? `id-${m.id}` : `${m.groupId}-${m.fromUserId}-${m.sentAt}-${idx}`);
 
           if (mine) {
             return (
-              <div key={key} className="w-full flex justify-end">
+              <div key={key} className="w-full flex justify-end animate-in fade-in slide-in-from-bottom-1 duration-200">
                 <div
-                  className="max-w-[70%] rounded-2xl rounded-tr-none p-3 shadow-md"
-                  style={{ backgroundColor: "#FDE68A", color: "#111827" }}
+                  className={`max-w-[70%] rounded-2xl rounded-tr-none p-3 shadow-md transition-opacity ${m.pending ? "opacity-70" : ""} ${m.failed ? "ring-1 ring-red-400" : ""}`}
+                  style={{ backgroundColor: m.failed ? "#FEE2E2" : "#FDE68A", color: "#111827" }}
                 >
-                  <div className="text-right text-sm font-medium mb-1 whitespace-pre-wrap">
+                  <div className="text-right text-sm font-medium mb-1 whitespace-pre-wrap break-words">
                     {m.messageText}
                   </div>
-                  <div className="text-[11px] opacity-80 text-right">
+                  <div className="flex items-center justify-end gap-1 text-[11px] opacity-80">
                     {formatTime(m.sentAt)}
+                    {m.failed && (
+                      <button type="button" onClick={() => onRetry?.(m)} className="ml-1 font-semibold text-red-600 hover:underline">
+                        ⟳ Tekrar dene
+                      </button>
+                    )}
+                    {m.pending && <span className="inline-block h-3 w-3 rounded-full border-2 border-gray-500 border-t-transparent animate-spin" />}
                   </div>
                 </div>
               </div>
@@ -155,7 +169,7 @@ const GroupChatWindow: React.FC<Props> = ({
             `Kullanıcı #${m.fromUserId}`;
 
           return (
-            <div key={key} className="w-full flex items-start gap-2">
+            <div key={key} className="w-full flex items-start gap-2 animate-in fade-in slide-in-from-bottom-1 duration-200">
               <div
                 className="max-w-[70%] rounded-2xl rounded-tl-none p-3 shadow-md"
                 style={{ backgroundColor: bubbleColor, color: "#111827" }}
@@ -169,12 +183,17 @@ const GroupChatWindow: React.FC<Props> = ({
                 >
                   {name}
                 </div>
-                <div className="text-sm mb-1 whitespace-pre-wrap">{m.messageText}</div>
+                <div className="text-sm mb-1 whitespace-pre-wrap break-words">{m.messageText}</div>
                 <div className="text-[11px] opacity-80">{formatTime(m.sentAt)}</div>
               </div>
             </div>
           );
         })}
+        {typingNames.length > 0 && (
+          <div className="text-xs text-white/90 animate-in fade-in duration-200">
+            {typingNames.slice(0, 3).join(", ")} yazıyor…
+          </div>
+        )}
       </div>
 
       <div className="absolute bottom-0 left-0 right-0 p-3">
@@ -183,7 +202,10 @@ const GroupChatWindow: React.FC<Props> = ({
             className="flex-1 px-3 py-3 outline-none text-gray-800 placeholder:text-gray-400 bg-transparent"
             placeholder="Mesajınızı yazınız..."
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              if (e.target.value) onTyping?.();
+            }}
             onKeyDown={onKeyDown}
             aria-label="Mesaj yaz"
           />

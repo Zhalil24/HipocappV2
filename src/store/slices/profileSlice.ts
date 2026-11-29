@@ -80,7 +80,7 @@ const profileSlice = createSlice({
   reducers: {
     setActiveComponent: (
       state,
-      action: PayloadAction<'profile' | 'edit' | 'password' | 'entries'>
+      action: PayloadAction<'profile' | 'edit' | 'password' | 'entries' | 'settings'>
     ) => {
       state.activeComponent = action.payload;
     },

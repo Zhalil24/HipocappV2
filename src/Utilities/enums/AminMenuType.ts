@@ -9,11 +9,15 @@ export enum AdminMenuType {
   Market = "market",
   Partners = "partners",
   Entries = "entries",
-  Groups= "groups"
+  Groups= "groups",
+  Reports = "reports",
 }
 
 
 export const EndpointMappings: Record<AdminMenuType, Partial<Record<"list" | "create" | "update" | "delete" | "list2", Endpoints>>> = {
+  [AdminMenuType.Reports]: {
+    list: Endpoints.GetReports,
+  },
   [AdminMenuType.Users]: {
     list: Endpoints.GetUsers,
     list2: Endpoints.GetUnapprovedUsers,

@@ -7,6 +7,9 @@ import { AppDispatch, RootState } from '@/store/store';
 import { fetchUsers, searchTitlesByName } from '@/store/slices/titleEntrySlice';
 import { Link } from "react-router-dom";
 import { UserDataModel } from '@/core/models/user/userDataModel';
+import { logout } from '@/core/services/authSession';
+import { Permissions, useAnyPermission } from '@/core/services/permissions';
+import hubService from '@/core/hubService/hubService';
 
 const Header = () => {
   const navigate = useNavigate();
@@ -23,6 +26,8 @@ const Header = () => {
   const boxRef = useRef<HTMLDivElement | null>(null);
   const [filteredUsers, setFilteredUsers] = useState<UserDataModel[]>([]);
   const [isLogin, setIsLogin] = useState<boolean>(false);
+  // Anyone with a management permission sees the panel; it shows only their sections.
+  const canOpenAdmin = useAnyPermission(Object.values(Permissions));
 
   const isActive = (p: string) =>
     location.pathname === p || location.pathname.startsWith(p + "/");
@@ -42,8 +47,9 @@ const Header = () => {
   }, []);
 
 
-  const handleLogout = () => {
-    localStorage.removeItem('user');
+  const handleLogout = async () => {
+    await hubService.stopConnection();
+    await logout();
     window.location.href = '/login';
   };
 
@@ -53,11 +59,6 @@ const Header = () => {
     { name: 'Eğitimler', path: '/educations' },
     { name: 'Partnerlerimiz', path: '/partners' },
   ];
-
-  useEffect(() => {
-    console.log("user", user)
-  }, [])
-
 
   useEffect(() => {
     function onDocClick(e: MouseEvent) {
@@ -393,7 +394,7 @@ const Header = () => {
                     Profil
                   </button>
 
-                  {user.rolId === 1 && (
+                  {canOpenAdmin && (
                     <Link
                       to="/admin"
                       onClick={() => setMenuOpen(false)}

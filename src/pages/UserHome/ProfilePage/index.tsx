@@ -13,6 +13,7 @@ import ProfileView from '@/components/Profile/ProfileView';
 import EditProfile from '@/components/Profile/EditProfile';
 import ChangePassword from '@/components/Profile/ChangePassword';
 import UserEntries from '@/components/Profile/UserEntries';
+import AccountSettings from '@/components/Profile/AccountSettings';
 import { RootState } from '@/store/store';
 import { useSelector } from 'react-redux';
 import InfoPopup from '@/components/InfoPopup/InfoPopup';
@@ -125,6 +126,8 @@ useEffect(() => {
             canDelete={isFromLocalStorage}
           />
         );
+      case 'settings':
+        return <AccountSettings />;
       default:
         return profile ? <ProfileView profile={profile} /> : null;
     }
@@ -132,7 +135,7 @@ useEffect(() => {
 
 
   const NavButton: React.FC<{
-    tab: 'profile' | 'edit' | 'password' | 'entries';
+    tab: 'profile' | 'edit' | 'password' | 'entries' | 'settings';
     label: string;
   }> = ({ tab, label }) => (
     <button
@@ -199,6 +202,7 @@ return (
                 <>
                   <NavButton tab="edit" label="Düzenle" />
                   <NavButton tab="password" label="Parola" />
+                  <NavButton tab="settings" label="Ayarlar" />
                 </>
               )}
               <NavButton tab="entries" label="Entrys" />

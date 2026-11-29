@@ -4,6 +4,7 @@ import {
     FolderKanban, Shield, ChevronDown
 } from "lucide-react";
 import type { Item } from "../../../../Utilities/constants/panelItems"
+import { hasPermission } from "@/core/services/permissions";
 
 export default function AdminSidebar({
     open,
@@ -42,7 +43,7 @@ export default function AdminSidebar({
         ${open ? "translate-x-0" : "-translate-x-full"}`}>
 
                 <nav className="flex flex-col gap-1 p-3">
-                    {items.map((it) => {
+                    {items.filter((it) => !it.permission || hasPermission(it.permission)).map((it) => {
                         const hasChildren = Boolean(it.children?.length);
                         const Icon = it.icon;
                         const isSelected = selectedItem?.label === it.label;

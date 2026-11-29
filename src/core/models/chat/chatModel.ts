@@ -20,6 +20,14 @@ export interface InitialChatModel {
   groupMembersErrorByGroup: Record<number, string | null>;
   addMembersLoadingByGroup?: Record<number, boolean>;
   addMembersErrorByGroup?: Record<number, string | null>;
+  connectionStatus: "disconnected" | "connecting" | "connected" | "reconnecting";
+  /** userId -> time (ms) of the last "typing" signal. */
+  typingByUser: Record<number, number>;
+  /** groupId -> userId -> time (ms). */
+  typingByGroup: Record<number, Record<number, number>>;
+  groupUnreadCounts: Record<number, number>;
+  /** UTC time of the last successful sync, sent as "since" after a reconnect. */
+  lastSyncAt: string | null;
 }
 
 export const chatModelInitialState: InitialChatModel = {
@@ -41,4 +49,9 @@ export const chatModelInitialState: InitialChatModel = {
   groupMembersErrorByGroup: {},
   addMembersLoadingByGroup: {},
   addMembersErrorByGroup: {},
+  connectionStatus: "disconnected",
+  typingByUser: {},
+  typingByGroup: {},
+  groupUnreadCounts: {},
+  lastSyncAt: null,
 };

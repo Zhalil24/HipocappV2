@@ -2,7 +2,7 @@ import { ChatListItem } from "@/components/ChatListItem";
 import ChatWindow from "@/components/ChatWindow";
 import LoadingWidget from "@/components/Loading/loadingWidget";
 import { UserDataModel } from "@/core/models/user/userDataModel";
-import { addMembersToGroup, clearUnreadForUser, deleteGroup, deleteMemberFromGroup, disconnectUser, fetchConversationMessages, fetchGroupMembers, fetchGroupMessages, fetchGroups, fetchLastMessages, fetchUnreadCounts, fetchUsers, getOnlineUsers, joinGroup, markMessagesAsRead, markPartnerMsgsReadLocal, removeGroupLocal, sendGroupMessage, sendPrivateMessage, startConnection, updateGroup } from "@/store/slices/chatSlice";
+import { addMembersToGroup, clearUnreadForUser, deleteGroup, deleteMemberFromGroup, fetchConversationMessages, fetchGroupUnreadCounts, markConversationRead, markGroupRead, notifyTyping, fetchGroupMembers, fetchGroupMessages, fetchGroups, fetchLastMessages, fetchUnreadCounts, fetchUsers, getOnlineUsers, joinGroup, markMessagesAsRead, markPartnerMsgsReadLocal, removeGroupLocal, sendGroupMessage, sendPrivateMessage, startConnection, updateGroup } from "@/store/slices/chatSlice";
 import { AppDispatch, RootState } from "@/store/store";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
@@ -17,6 +17,12 @@ import { GroupManageModal } from "@/components/GroupManageModal";
 import { useNavigate, useParams } from "react-router";
 import { useSearchParams } from "react-router-dom";
 import { mediaUrl } from "@/core/services/apiConfig";
+import { Permissions, usePermission } from "@/core/services/permissions";
+import ConnectionBanner from "@/components/ConnectionBanner";
+import ChatUserMenu from "@/components/ChatUserMenu";
+
+/** A "typing" signal is shown for this long unless a new one arrives. */
+const TYPING_VISIBLE_MS = 4000;
 
 const EmptyState: React.FC = () => (
     <div className="h-full w-full flex flex-col items-center justify-center text-center">
@@ -38,7 +44,11 @@ const ChatPage: React.FC = () => {
     const [userId, setUserId] = useState<number | null>(null);
     const [userName, setUserName] = useState<string | null>(null);
     const [groupName, setGroupName] = useState<string | null>(null);
-    const [isAdmin, setIsAdmin] = useState<boolean>(false);
+    // Group management needs the permission; the API checks it again.
+    const isAdmin = usePermission(Permissions.ChatGroupsManage);
+    const [now, setNow] = useState(() => Date.now());
+    const typingByUser = useSelector((s: RootState) => s.chat.typingByUser);
+    const typingByGroup = useSelector((s: RootState) => s.chat.typingByGroup);
     const [manageOpen, setManageOpen] = useState(false);
     const [manageGroupId, setManageGroupId] = useState<number | null>(null);
     const [manageName, setManageName] = useState<string>("");
@@ -63,17 +73,12 @@ const ChatPage: React.FC = () => {
         }
     };
 
+    // The connection stays open app-wide (notifications, unread badges); it is closed on logout.
+    // A ticking clock hides "typing…" after a few seconds.
     useEffect(() => {
-        if (!userId) return;
-        const handleBeforeUnload = async () => {
-            await disconnectUser(userId)();
-        };
-        window.addEventListener("beforeunload", handleBeforeUnload);
-        return () => {
-            window.removeEventListener("beforeunload", handleBeforeUnload);
-            handleBeforeUnload();
-        };
-    }, [userId]);
+        const timer = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(timer);
+    }, []);
 
     const members = useSelector((s: RootState) =>
         s.chat.groupMembersByGroup[manageGroupId ?? -1] ?? []
@@ -152,13 +157,25 @@ const ChatPage: React.FC = () => {
     }, [activeGroupId])
 
     useEffect(() => {
-        if (activeGroupId) dispatch(joinGroup({ groupId: activeGroupId }));
+        if (!activeGroupId) return;
+        dispatch(joinGroup({ groupId: activeGroupId }));
+        dispatch(markGroupRead(activeGroupId));
     }, [activeGroupId])
 
 
     const groupMessagesById = useSelector(
         (s: RootState) => s.chat.messageByGroup ?? {}
     );
+    const groupTypingNames = useMemo(() => {
+        if (!activeGroupId) return [] as string[];
+        const entries = Object.entries(typingByGroup[activeGroupId] ?? {});
+        return entries
+            .filter(([uid, at]) => Number(uid) !== userId && now - at < TYPING_VISIBLE_MS)
+            .map(([uid]) => {
+                const u: any = (chatState.users ?? []).find((x: any) => Number(x.id) === Number(uid));
+                return u?.username ?? u?.userName ?? `Kullanıcı #${uid}`;
+            });
+    }, [activeGroupId, typingByGroup, now, userId, chatState.users]);
 
     const allGroupMessages = useMemo<GroupMessageModel[]>(() => {
         const gid = Number(activeGroupId);
@@ -166,10 +183,15 @@ const ChatPage: React.FC = () => {
         return groupMessagesById[gid] ?? [];
     }, [groupMessagesById, activeGroupId]);
 
+    const openGroupMessageCount = allGroupMessages.length;
+    useEffect(() => {
+        if (activeGroupId && openGroupMessageCount > 0 && !document.hidden) dispatch(markGroupRead(activeGroupId));
+    }, [activeGroupId, openGroupMessageCount, dispatch]);
+
     const uniqueGroupMessages = useMemo<GroupMessageModel[]>(() => {
         const seen = new Set<string>();
         return allGroupMessages.filter((m) => {
-            const key = `${m.fromUserId}|${m.sentAt}|${m.messageText ?? ""}`;
+            const key = m.clientMessageId ?? (m.id ? `id-${m.id}` : `${m.fromUserId}|${m.sentAt}|${m.messageText ?? ""}`);
             if (seen.has(key)) return false;
             seen.add(key);
             return true;
@@ -183,17 +205,11 @@ const ChatPage: React.FC = () => {
         const parsed = JSON.parse(userString) || {};
         const uid = Number(parsed.id);
         const uname = parsed.username || "";
-        const roleId = Number(parsed.rolId ?? parsed.roleId);
         if (Number.isInteger(uid) && uid > 0) {
             setUserId(uid);
         }
         if (uname) {
             setUserName(uname);
-        }
-        if (roleId === 1) {
-            setIsAdmin(true);
-        } else {
-            setIsAdmin(false);
         }
     }, []);
 
@@ -208,6 +224,7 @@ const ChatPage: React.FC = () => {
                 dispatch(fetchUsers());
                 dispatch(fetchLastMessages({ userId }));
                 dispatch(fetchUnreadCounts({ userId }));
+                dispatch(fetchGroupUnreadCounts());
             })
             .catch((e) => {
                 console.error("startConnection hata:", e);
@@ -246,24 +263,55 @@ const ChatPage: React.FC = () => {
             sentAt: new Date().toISOString(),
             isRead: false
         };
-        dispatch(sendPrivateMessage({ toUserId: activeId, message: newMsg }));
+        dispatch(sendPrivateMessage({ toUserId: activeId, message: newMsg }))
+            .unwrap()
+            .catch((err) => toast.error(String(err)));
     };
 
 
     const handleGroupMessageSend = (text: string) => {
         if (!userId || !activeGroupId) return;
         dispatch(sendGroupMessage({ groupId: activeGroupId, messageText: text }))
+            .unwrap()
+            .catch((err) => toast.error(String(err)));
     }
 
+    // The store already merges copies by id / client id; this only guards against old data.
     const uniqueMessages = useMemo(() => {
         const seen = new Set<string>();
         return messages.filter((m) => {
-            const key = `${m.id}|${m.fromUserId}|${m.toUserId}|${m.sentAt}|${m.messageText}`;
+            const key = m.clientMessageId ?? (m.id ? `id-${m.id}` : `${m.fromUserId}|${m.sentAt}|${m.messageText}`);
             if (seen.has(key)) return false;
             seen.add(key);
             return true;
         });
     }, [messages])
+
+    const handleRetry = (m: MessageModel) => {
+        if (!activeId) return;
+        dispatch(sendPrivateMessage({ toUserId: activeId, message: m }))
+            .unwrap()
+            .catch((err) => toast.error(String(err)));
+    };
+
+    const handleGroupRetry = (m: GroupMessageModel) => {
+        if (!activeGroupId) return;
+        dispatch(sendGroupMessage({ groupId: activeGroupId, messageText: String(m.messageText ?? ""), clientMessageId: m.clientMessageId ?? undefined }))
+            .unwrap()
+            .catch((err) => toast.error(String(err)));
+    };
+
+    const peerTyping = !!activeId && now - (typingByUser[activeId] ?? 0) < TYPING_VISIBLE_MS;
+
+    // A message from the open conversation is read at once (read receipt for the sender).
+    const lastMessage = uniqueMessages[uniqueMessages.length - 1];
+    useEffect(() => {
+        if (!activeId || !lastMessage || Number(lastMessage.fromUserId) !== activeId || lastMessage.isRead) return;
+        if (document.hidden) return;
+        markConversationRead(activeId);
+        dispatch(clearUnreadForUser(activeId));
+        dispatch(markPartnerMsgsReadLocal(activeId));
+    }, [activeId, lastMessage?.id, lastMessage?.clientMessageId, dispatch]);
 
     const meId = Number(userId);
     const { lastMessages = [], users = [] } = useSelector((s: RootState) => ({
@@ -692,8 +740,11 @@ const ChatPage: React.FC = () => {
                                                     {headerUser.userName ?? headerUser.name}
                                                 </div>
                                                 <div className="text-[11px] text-gray-400">
-                                                    {isOnlineUser(headerUser) ? "Çevrimiçi" : "Çevrimdışı"}
+                                                    {peerTyping ? <span className="text-emerald-300">yazıyor…</span> : isOnlineUser(headerUser) ? "Çevrimiçi" : "Çevrimdışı"}
                                                 </div>
+                                            </div>
+                                            <div className="ml-auto">
+                                                <ChatUserMenu userId={Number(headerUser.id)} userName={String((headerUser as any).username ?? headerUser.name ?? "")} />
                                             </div>
                                         </>
                                     ) : (
@@ -702,6 +753,7 @@ const ChatPage: React.FC = () => {
                                 </div>
                             </div>
 
+                            <ConnectionBanner />
                             <div className="flex-1 overflow-hidden pb-14 md:pb-0">
                                 {section === "groups" ? (
                                     activeGroupId ? (
@@ -711,6 +763,9 @@ const ChatPage: React.FC = () => {
                                             messages={uniqueGroupMessages}
                                             onSend={handleGroupMessageSend}
                                             peers={peers}
+                                            onRetry={handleGroupRetry}
+                                            onTyping={() => notifyTyping({ groupId: activeGroupId })}
+                                            typingNames={groupTypingNames}
                                         />
                                     ) : (
                                         <EmptyState />
@@ -722,6 +777,9 @@ const ChatPage: React.FC = () => {
                                         messages={uniqueMessages}
                                         onSend={handleSend}
                                         peer={peer}
+                                        onRetry={handleRetry}
+                                        onTyping={() => notifyTyping({ toUserId: activeId })}
+                                        peerTyping={peerTyping}
                                     />
                                 ) : (
                                     <EmptyState />

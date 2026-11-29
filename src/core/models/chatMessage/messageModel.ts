@@ -5,6 +5,11 @@ export type MessageModel = {
     messageText: string;
     sentAt: string | Date;
     isRead: boolean | null;
+    /** Generated on this device; lets a retried send and the server's echo be matched. */
+    clientMessageId?: string | null;
+    /** Shown greyed out until the server confirmed it. */
+    pending?: boolean;
+    failed?: boolean;
 }
 
 export type UnreadCountItem = { fromUserId: number; count: number };
@@ -27,6 +32,10 @@ export type GroupModel = {
 };
 
 export type GroupMessageModel = {
+    id?: number | null;
+    clientMessageId?: string | null;
+    pending?: boolean;
+    failed?: boolean;
     fromUserId: number;
     groupId: number;
     messageText?: string;

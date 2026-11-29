@@ -3,6 +3,7 @@ import { LoginResponseModel } from "./loginResponseModel";
 export interface UserLoginModel {
     userName: string;
     password: string;
+    deviceName?: string;
 }
 
 export interface InitialUserLoginModel {
@@ -12,6 +13,8 @@ export interface InitialUserLoginModel {
   isLogin: boolean | null;
   userRole: string | '';
   message: string | '';
+  /** e.g. "email_not_confirmed" or "awaiting_approval"; lets the page offer the right next step. */
+  code: string | null;
 }
 
 export const userLoginModelState: InitialUserLoginModel = {
@@ -21,4 +24,5 @@ export const userLoginModelState: InitialUserLoginModel = {
   isLogin: false,
   userRole: '',
   message: '',
+  code: null,
 };

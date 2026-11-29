@@ -11,6 +11,8 @@ import KvkkPage from '@/pages/UserHome/KVKK&CSAE&CSAM/KVKK&CSAE&CSAM';
 import ChatPage from '@/pages/UserHome/Chat';
 import ForgotPassword from '@/pages/UserHome/ForgotPassword';
 import ResetPassword from '@/pages/UserHome/ResetPassword';
+import VerifyEmail from '@/pages/UserHome/VerifyEmail';
+import { Permissions } from '@/core/services/permissions';
 import AdminPanel from '@/pages/AdminPanel/Panel';
 import GroupList from '@/pages/UserHome/GroupList';
 import PrivateRoute from './PrivateRoute';
@@ -29,6 +31,7 @@ const Routers = () => {
       <Route path="/market" element={<PrivateRoute><MarketPage /></PrivateRoute>} />
       <Route path="/forgotpassword" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/verify-email" element={<VerifyEmail />} />
       <Route path="/ads" element={<PrivateRoute><AdsPage /></PrivateRoute>} />
       <Route path="/educations" element={<PrivateRoute><EducationPage /></PrivateRoute>} />
       <Route path="/partners" element={<PrivateRoute><PartnersPage /></PrivateRoute>} />
@@ -45,7 +48,7 @@ const Routers = () => {
       <Route
         path="/admin"
         element={
-          <PrivateRoute allowedRoles={["Admin", "Super Admin"]}>
+          <PrivateRoute anyPermission={Object.values(Permissions)}>
             <AdminPanel />
           </PrivateRoute>
         }

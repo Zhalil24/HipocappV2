@@ -19,6 +19,8 @@ import { EntryList } from "@/components/EntryList";
 import LoadingWidget from "@/components/Loading/loadingWidget";
 import { UserList } from "@/components/UserList";
 import RoleList from "@/components/RoleList";
+import RolePermissions from "@/components/RolePermissions";
+import ReportList from "@/components/ReportList";
 import { RoleDTO } from "@/core/models/role/roleModel";
 import GroupMemberRequestsTable from "@/components/GroupMemberRequestList";
 import GroupApprovedMemberRequestsTable from "@/components/GroupApprovedMemberRequest";
@@ -217,16 +219,21 @@ export default function AdminPanel() {
             case AdminMenuType.Roles:
                 if (adminState.loading) return <LoadingWidget isLight={true} />;
                 return (
-                    <RoleList
-                        onAuthorize={() => { }}
-                        onAdd={handleRoleCreate}
-                        onDelete={handleRoleDelete}
-                        roles={adminState.roles ?? []}
-                        onSelectionChange={() => { }}
-                        roleModelResponse={adminState.moduleRoles!}
-                        onAuthorizeClick={(roleId) => { setAuthorizedRoleId(roleId) }}
-                    />
+                    <>
+                        <RoleList
+                            onAuthorize={() => { }}
+                            onAdd={handleRoleCreate}
+                            onDelete={handleRoleDelete}
+                            roles={adminState.roles ?? []}
+                            onSelectionChange={() => { }}
+                            roleModelResponse={adminState.moduleRoles!}
+                            onAuthorizeClick={(roleId) => { setAuthorizedRoleId(roleId) }}
+                        />
+                        <RolePermissions roles={adminState.roles ?? []} />
+                    </>
                 )
+            case AdminMenuType.Reports:
+                return <ReportList />;
             case AdminMenuType.Groups:
                 if (operation === "list") {
                     if (adminState.loading) return <LoadingWidget isLight={true} />;

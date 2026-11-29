@@ -4,7 +4,8 @@ import { FaEnvelope, FaLock } from "react-icons/fa";
 import { useFormik } from 'formik';
 import { useDispatch, useSelector } from "react-redux";
 import { AppDispatch, RootState } from "@/store/store";
-import { fetchLogin } from "@/store/slices/loginSlice";
+import { clearMessage, fetchGoogleLogin, fetchLogin, resendVerification } from "@/store/slices/loginSlice";
+import GoogleSignInButton from "@/components/GoogleSignInButton";
 import logo from '../../../layout/layouts/UserHome/Header/logo.png';
 import { useNavigate } from "react-router";
 import InfoPopup from "@/components/InfoPopup/InfoPopup";
@@ -16,6 +17,8 @@ const Login = () => {
   const userLoginState = useSelector((state: RootState) => state.login);
   const serviceMessage = useSelector((state: RootState) => state.login.message);
   const [showPopup, setShowPopup] = useState(false);
+  const [resendEmail, setResendEmail] = useState('');
+  const needsVerification = userLoginState.code === 'email_not_confirmed';
 
 
   const formik = useFormik({
@@ -38,7 +41,7 @@ const Login = () => {
     if (userLoginState.data !== null) {
       navigate('/');
     }
-  }, [userLoginState, navigate]);
+  }, [userLoginState.data, navigate]);
 
   return (
     <div>
@@ -46,7 +49,7 @@ const Login = () => {
         <InfoPopup
           message={serviceMessage}
           type="info"
-          onClose={() => setShowPopup(false)}
+          onClose={() => { setShowPopup(false); if (!needsVerification) dispatch(clearMessage()); }}
         />
       )}
 
@@ -94,12 +97,36 @@ const Login = () => {
                 </Link>
               </div>
             </div>
+            {needsVerification && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2 animate-in fade-in slide-in-from-top-2 duration-300">
+                <p className="text-sm text-[#2B4560]">Doğrulama e-postası gelmediyse yeniden gönderebilirsiniz.</p>
+                <div className="flex gap-2">
+                  <input
+                    type="email"
+                    value={resendEmail}
+                    onChange={e => setResendEmail(e.target.value)}
+                    placeholder="E-posta adresiniz"
+                    className="flex-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#FFB700]"
+                  />
+                  <button
+                    type="button"
+                    disabled={!resendEmail.includes('@')}
+                    onClick={() => dispatch(resendVerification(resendEmail))}
+                    className="rounded-lg bg-[#FFB700] px-3 py-1.5 text-sm font-semibold text-[#2B4560] disabled:opacity-50 transition"
+                  >
+                    Gönder
+                  </button>
+                </div>
+              </div>
+            )}
             <button
               type="submit"
-              className="w-full bg-[#2B4560] text-[#ffffff] font-bold py-2.5 rounded-lg hover:brightness-105 shadow-md transition-all"
+              disabled={userLoginState.loading}
+              className="w-full bg-[#2B4560] text-[#ffffff] font-bold py-2.5 rounded-lg hover:brightness-105 active:scale-[0.99] shadow-md transition-all disabled:opacity-70"
             >
-              Giriş
+              {userLoginState.loading ? 'Giriş yapılıyor…' : 'Giriş'}
             </button>
+            <GoogleSignInButton onCredential={idToken => dispatch(fetchGoogleLogin(idToken))} />
             <div className="text-center text-sm text-gray-600 mt-2">
               Hesabınız yok mu?
             </div>
